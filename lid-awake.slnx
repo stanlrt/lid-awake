@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/lid-awake/lid-awake.csproj" />
+  <Project Path="tests/lid-awake.Tests/lid-awake.Tests.csproj" />
+</Solution>
