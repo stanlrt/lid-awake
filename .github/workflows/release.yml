@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '*.*.*'  # Triggers on version tags like 1.0.0, 1.2.3, etc.
+
+permissions:
+  contents: write  # Required to create releases
+
+jobs:
+  build-and-release:
+    name: Build and Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.103"
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+
+      - name: Restore dependencies
+        run: dotnet restore src/lid-awake/lid-awake.csproj /p:RuntimeIdentifier=win-x64
+
+      - name: Publish single-file release build
+        run: >
+          dotnet publish src/lid-awake/lid-awake.csproj
+          --configuration Release
+          --output ./publish
+          --no-restore
+          /p:PublishSingleFile=true
+          /p:SelfContained=true
+          /p:RuntimeIdentifier=win-x64
+          /p:PublishReadyToRun=false
+          /p:DebugType=None
+          /p:DebugSymbols=false
+
+      - name: Package release artifact
+        id: package
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}"
+          $exe = "publish/lid-awake.exe"
+
+          if (-not (Test-Path $exe)) {
+            Write-Error "Published exe not found at $exe"
+            exit 1
+          }
+
+          $zipName = "lid-awake-$version-win-x64.zip"
+          Compress-Archive -Path $exe -DestinationPath $zipName -Force
+
+          Write-Host "Packaged $exe -> $zipName ($((Get-Item $zipName).Length / 1MB) MB)"
+          echo "zip_name=$zipName" >> $env:GITHUB_OUTPUT
+          echo "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.package.outputs.zip_name }}
+          name: ${{ steps.package.outputs.version }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## Installation
+            1. Download the `.zip` below and extract `lid-awake.exe`.
+            2. Run `lid-awake.exe` — a tray icon appears. No installer, no admin required.
+            3. Right-click the tray icon and enable **Run at login** to start it with Windows.
+
+            ## Usage
+            - **Left-click**: toggle the lid-close action for the current power source (stay awake ⇄ sleep).
+            - **Right-click**: set plugged-in / on-battery behavior independently, toggle run-at-login, or exit.
+
+            ## Requirements
+            - Windows 10/11 (x64). Self-contained — no .NET install needed.
