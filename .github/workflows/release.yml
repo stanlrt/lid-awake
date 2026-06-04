@@ -8,6 +8,9 @@ on:
 permissions:
   contents: write  # Required to create releases
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
 jobs:
   build-and-release:
     name: Build and Release
@@ -59,19 +62,65 @@ jobs:
           echo "zip_name=$zipName" >> $env:GITHUB_OUTPUT
           echo "version=$version" >> $env:GITHUB_OUTPUT
 
+      - name: Build installer (Inno Setup)
+        id: installer
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+
+          if (-not (Test-Path $iscc)) {
+            Write-Host "Inno Setup not found on runner; installing via Chocolatey..."
+            choco install innosetup --no-progress -y
+          }
+          if (-not (Test-Path $iscc)) {
+            Write-Error "ISCC.exe not found at $iscc after install attempt."
+            exit 1
+          }
+
+          $exe = (Resolve-Path "publish/lid-awake.exe").Path
+          $outDir = (Resolve-Path "publish").Path
+          $baseName = "lid-awake-$version-setup"
+
+          & $iscc `
+            "/DMyAppVersion=$version" `
+            "/DSourceExe=$exe" `
+            "/DOutputDir=$outDir" `
+            "/DOutputBaseName=$baseName" `
+            "installer/lid-awake.iss"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "ISCC failed with exit code $LASTEXITCODE"
+            exit 1
+          }
+
+          $setup = "publish/$baseName.exe"
+          if (-not (Test-Path $setup)) {
+            Write-Error "Installer not found at $setup"
+            exit 1
+          }
+          Write-Host "Built installer $setup ($((Get-Item $setup).Length / 1MB) MB)"
+          echo "setup_name=$setup" >> $env:GITHUB_OUTPUT
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.package.outputs.zip_name }}
+          files: |
+            ${{ steps.installer.outputs.setup_name }}
+            ${{ steps.package.outputs.zip_name }}
           name: ${{ steps.package.outputs.version }}
           draft: false
           prerelease: false
           generate_release_notes: true
           body: |
             ## Installation
-            1. Download the `.zip` below and extract `lid-awake.exe`.
-            2. Run `lid-awake.exe` — a tray icon appears. No installer, no admin required.
-            3. Right-click the tray icon and enable **Run at login** to start it with Windows.
+            **Installer (recommended):** download `lid-awake-*-setup.exe`, run it. No admin
+            required. Adds a Start Menu entry (so Windows Search finds it), an
+            Add/Remove Programs uninstaller, and an optional **run at login** checkbox.
+
+            **Portable:** download the `.zip`, extract `lid-awake.exe`, run it. No install,
+            no admin. Enable **Run at login** from the tray icon's right-click menu.
+
+            Either way a tray icon appears. SmartScreen may warn (unsigned) — *More info → Run anyway*.
 
             ## Usage
             - **Left-click**: toggle the lid-close action for the current power source (stay awake ⇄ sleep).
