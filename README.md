@@ -19,9 +19,16 @@ next to the exe to replace the built-in placeholders.
 
 ## Install
 
-Download the latest `.zip` from [Releases](../../releases), extract `lid-awake.exe`, and run it.
-Self-contained (no .NET install needed), runs without administrator rights. Enable **Run at login**
-from the right-click menu to start it with Windows.
+From [Releases](../../releases):
+
+- **Installer (recommended):** download `lid-awake-<version>-setup.exe` and run it. No admin
+  prompt. Adds a Start Menu entry (findable in Windows Search), an Add/Remove Programs
+  uninstaller, and an optional *run at login* checkbox.
+- **Portable:** download the `.zip`, extract `lid-awake.exe`, run it. No install, no admin.
+  Enable **Run at login** from the right-click menu.
+
+Either way it's self-contained — no .NET install needed. SmartScreen may warn (the build is
+unsigned); choose *More info → Run anyway*.
 
 ## Build from source
 
